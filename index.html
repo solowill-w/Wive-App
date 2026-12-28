@@ -6352,6 +6352,14 @@ function rtSaved(c){ return c.slots.reduce((s,a,i)=>s+(c.done[i]?a:0),0); }
 function rtCount(c){ return c.done.filter(Boolean).length; }
 function rtShort(n){ n=Math.round(n); if(n>=1e6) return (+(n/1e6).toFixed(1))+'M'; if(n>=1e4) return Math.round(n/1e3)+'k'; if(n>=1e3) return (+(n/1e3).toFixed(1))+'k'; return String(n); }
 function rtWeekIdx(c){ if(c.kind!=='weeks'||!c.start) return -1; const d=Math.floor((nowD()-new Date(c.start+'T00:00:00'))/6048e5); return d<0?-1:Math.min(d,c.slots.length-1); }
+/* mes 1 = paso %, mes 2 = 2 x paso %, ... */
+function rtSalarySlots(n,salary,step){ return Array.from({length:n},(_,i)=>Math.round(salary*step*(i+1)/100)); }
+function rtSalaryIn(){
+  const v=id=>parseFloat(document.getElementById(id).value)||0;
+  return {salary:v('rtSalary'), step:v('rtStep'), n:Math.floor(v('rtMonths'))};
+}
+function rtMonthIdx(c){ if(c.kind!=='salary'||!c.start) return -1; const d=nowD(), s=new Date(c.start+'T00:00:00'), m=(d.getFullYear()-s.getFullYear())*12+d.getMonth()-s.getMonth(); return m<0?-1:Math.min(m,c.slots.length-1); }
+function rtUnit(c){ return c.kind==='weeks'?'semanas':c.kind==='salary'?'meses':'depósitos'; }
 function rtSlots(n,mode,base){
   let m=Array.from({length:n},(_,i)=>i+1);
   if(mode==='desc') m.reverse(); else if(mode==='fixed') m=m.map(()=>1);
@@ -6359,25 +6367,59 @@ function rtSlots(n,mode,base){
   return m.map(x=>x*base);
 }
 function rtN(){ const k=document.getElementById('rtKind').value; return k==='custom'?Math.max(0,Math.min(1000,parseInt(document.getElementById('rtN').value)||0)):+k; }
-function rtKindCh(){ document.getElementById('rtNWrap').style.display=document.getElementById('rtKind').value==='custom'?'':'none'; rtPrev(); }
+function rtKindCh(){
+  const k=document.getElementById('rtKind').value, sal=k==='salary';
+  document.getElementById('rtNWrap').style.display=k==='custom'?'':'none';
+  document.getElementById('rtSalWrap').style.display=sal?'':'none';
+  document.getElementById('rtStdWrap').style.display=sal?'none':'';
+  rtPrev();
+}
 function rtPrev(){
+  const el2=document.getElementById('rtPrev2'); el2.textContent='';
+  if(document.getElementById('rtKind').value==='salary'){
+    const q=rtSalaryIn(), out=document.getElementById('rtPrev'); out.textContent='';
+    if(q.n>=2&&q.salary>0&&q.step>0&&q.n*q.step<=100){
+      const sl=rtSalarySlots(q.n,q.salary,q.step);
+      out.textContent='Total del reto: '+money(sl.reduce((a,b)=>a+b,0));
+      el2.textContent='Primer mes: '+money(sl[0])+'. Último mes: '+money(sl[q.n-1])+'.';
+    }
+    return;
+  }
   const n=rtN(), b=parseFloat(document.getElementById('rtBase').value)||0, mode=document.getElementById('rtMode').value, el=document.getElementById('rtPrev');
   el.textContent=(n>1&&b>0)?'Total del reto: '+money(mode==='fixed'?b*n:b*n*(n+1)/2):'';
 }
 function openRetoModal(){
   const gs=state.goals.map(g=>`<option value="${g.id}">${escHtml(g.name)}</option>`).join('');
   openModal('Nuevo reto',`
-    <div class="field"><label>Tipo de reto</label><select id="rtKind" onchange="rtKindCh()"><option value="52">52 semanas</option><option value="100">100 depósitos</option><option value="200">200 depósitos</option><option value="300">300 depósitos</option><option value="custom">Personalizado</option></select></div>
+    <div class="field"><label>Tipo de reto</label><select id="rtKind" onchange="rtKindCh()"><option value="52">52 semanas</option><option value="100">100 depósitos</option><option value="200">200 depósitos</option><option value="300">300 depósitos</option><option value="custom">Personalizado</option><option value="salary">Porcentaje del sueldo (mensual)</option></select></div>
     <div class="field" id="rtNWrap" style="display:none;"><label>Cantidad de depósitos</label><input type="number" id="rtN" min="2" max="1000" value="30" oninput="rtPrev()"></div>
     <div class="field"><label>Nombre del reto</label><input type="text" id="rtName" placeholder="Ej: Vacaciones, celular nuevo..."></div>
+    <div id="rtSalWrap" style="display:none;">
+      <div class="field"><label>Sueldo mensual (₲)</label><input type="number" id="rtSalary" min="0" placeholder="Ej: 4300000" oninput="rtPrev()"></div>
+      <div class="field"><label>Aumento por mes (%)</label><input type="number" id="rtStep" min="0.1" step="0.1" value="1" oninput="rtPrev()"></div>
+      <div class="field"><label>Cantidad de meses</label><input type="number" id="rtMonths" min="2" max="100" value="12" oninput="rtPrev()"></div>
+    </div>
+    <div id="rtStdWrap">
     <div class="field"><label>Cómo crecen los montos</label><select id="rtMode" onchange="rtPrev()"><option value="asc">Ascendente (de menos a más)</option><option value="desc">Descendente (de más a menos)</option><option value="fixed">Monto fijo (siempre igual)</option><option value="random">Aleatorio (orden al azar)</option></select></div>
     <div class="field"><label>Monto base (₲)</label><input type="number" id="rtBase" min="0" placeholder="0" oninput="rtPrev()"></div>
+    </div>
     <div class="rt-prev" id="rtPrev"></div>
+    <p class="row-sub" id="rtPrev2" style="margin:-8px 0 14px;"></p>
     ${gs?`<div class="field"><label>Sumar a una meta (opcional)</label><select id="rtGoal"><option value="">No vincular</option>${gs}</select><p class="row-sub" style="margin:6px 0 0;">Cada depósito que marques se suma a esa meta.</p></div>`:''}`,
     `<button class="btn btn-outline" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="saveReto()">Crear</button>`);
   rtPrev();
 }
 function saveReto(){
+  if(document.getElementById('rtKind').value==='salary'){
+    const q=rtSalaryIn();
+    if(q.salary<=0){ alert('Ingresá tu sueldo.'); return; }
+    if(q.step<=0||q.n<2){ alert('Ingresá el porcentaje y al menos 2 meses.'); return; }
+    if(q.n*q.step>100){ alert('El último mes superaría el 100% del sueldo. Bajá el porcentaje o los meses.'); return; }
+    const slots=rtSalarySlots(q.n,q.salary,q.step);
+    const name=document.getElementById('rtName').value.trim()||'Reto del sueldo';
+    const ch={id:uid(),name,kind:'salary',mode:'asc',base:slots[0],salary:q.salary,step:q.step,slots,done:slots.map(()=>false),start:todayISO(),goalId:(document.getElementById('rtGoal')||{}).value||'',createdAt:new Date().toISOString()};
+    rtList().push(ch); retoOpen=ch.id; metaTab='retos'; save(); closeModal(); renderAll(); return;
+  }
   const k=document.getElementById('rtKind').value, n=rtN(), base=parseFloat(document.getElementById('rtBase').value)||0, mode=document.getElementById('rtMode').value;
   if(n<2){ alert('Ingresá la cantidad de depósitos.'); return; }
   if(base<=0){ alert('Ingresá el monto base.'); return; }
@@ -6402,13 +6444,13 @@ function rtCardHtml(c){
   return `<div class="ring-row" onclick="rtOpen('${c.id}')">${ringSvg(pct,48,7,'var(--accent)','var(--accent-soft)')}<div style="flex:1;min-width:0;"><b>${escHtml(c.name)}</b><span class="row-sub">${rtCount(c)}/${c.slots.length} · ${money(sv)} · ${pct}%</span></div><span class="muted"><i class=ui-chevR></i></span></div>`;
 }
 function rtDetailHtml(c){
-  const tot=rtTotal(c), sv=rtSaved(c), pct=tot>0?Math.round(sv/tot*100):0, cnt=rtCount(c), n=c.slots.length, wi=rtWeekIdx(c), full=cnt===n;
-  const tiles=c.slots.map((a,i)=>`<button type="button" class="rt-tile${c.done[i]?' on':''}${i===wi?' now':''}" onclick="rtToggle('${c.id}',${i})"><span>${i+1}</span><b>${rtShort(a)}</b></button>`).join('');
+  const tot=rtTotal(c), sv=rtSaved(c), pct=tot>0?Math.round(sv/tot*100):0, cnt=rtCount(c), n=c.slots.length, wi=c.kind==='salary'?rtMonthIdx(c):rtWeekIdx(c), full=cnt===n;
+  const tiles=c.slots.map((a,i)=>`<button type="button" class="rt-tile${c.done[i]?' on':''}${i===wi?' now':''}" onclick="rtToggle('${c.id}',${i})"><span>${i+1}${c.kind==='salary'?' · '+(+(c.step*(i+1)).toFixed(1))+'%':''}</span><b>${rtShort(a)}</b></button>`).join('');
   return `<button class="chat-back" type="button" aria-label="Atrás" onclick="rtOpen(null)" style="margin-bottom:12px;"><i class=ui-chevL></i></button>
   <div class="goal-feature"><div class="gf-tools"><button class="icon-btn del" onclick="rtDelete('${c.id}')"><i class=ui-trash></i></button></div>
     <div class="gf-top"><div style="position:relative;width:104px;height:104px;flex-shrink:0;">${ringSvg(pct,104,12,'#fff','rgba(0,0,0,.18)')}<div class="ring-pct" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;">${pct}%</div></div>
-    <div><div class="gf-pills"><span class="gf-pill">${full?'Reto cumplido':'En marcha'}</span><span class="gf-date">${n} ${c.kind==='weeks'?'semanas':'depósitos'}</span></div><h2>${escHtml(c.name)}</h2></div></div>
-    <div class="gf-table"><div><span>Ahorrado</span><b>${money(sv)}</b></div><div><span>Falta</span><b>${money(tot-sv)}</b></div><div><span>Depósitos hechos</span><b>${cnt}/${n}</b></div>${wi>=0&&!c.done[wi]?`<div><span>Esta semana toca</span><b>${money(c.slots[wi])}</b></div>`:''}</div>
+    <div><div class="gf-pills"><span class="gf-pill">${full?'Reto cumplido':'En marcha'}</span><span class="gf-date">${n} ${rtUnit(c)}</span></div><h2>${escHtml(c.name)}</h2></div></div>
+    <div class="gf-table"><div><span>Ahorrado</span><b>${money(sv)}</b></div><div><span>Falta</span><b>${money(tot-sv)}</b></div><div><span>Depósitos hechos</span><b>${cnt}/${n}</b></div>${wi>=0&&!c.done[wi]?`<div><span>${c.kind==='salary'?'Este mes toca':'Esta semana toca'}</span><b>${money(c.slots[wi])}</b></div>`:''}</div>
     ${full?'':`<button class="gf-btn" onclick="rtNext('${c.id}')">Marcar siguiente depósito</button>`}</div>
   <div class="sec-title">Tus depósitos</div><p class="row-sub" style="margin:-4px 2px 12px;">Tocá cada casilla cuando hagas el depósito.</p><div class="rt-grid">${tiles}</div>`;
 }
@@ -9159,6 +9201,14 @@ Una meta chiquita hoy es una meta cumplida mañana. Creá la primera con el +.|A
 Soy {}. Anotá tu primer movimiento y empiezo a opinar.|I'm {}. Log your first transaction and I'll start weighing in.|Eu sou {}. Registre seu primeiro movimento e eu começo a opinar.
 Todo en orden por acá. Tocame para otro comentario.|All good around here. Tap me for another comment.|Tudo em ordem por aqui. Toque em mim para outro comentário.
 Retos|Challenges|Desafios
+Porcentaje del sueldo (mensual)|Percentage of salary (monthly)|Porcentagem do salário (mensal)
+Sueldo mensual (₲)|Monthly salary (₲)|Salário mensal (₲)
+Aumento por mes (%)|Increase per month (%)|Aumento por mês (%)
+Cantidad de meses|Number of months|Quantidade de meses
+Primer mes: {}. Último mes: {}.|First month: {}. Last month: {}.|Primeiro mês: {}. Último mês: {}.
+Este mes toca|Due this month|Depositar neste mês
+Reto del sueldo|Salary challenge|Desafio do salário
+Ingresá tu sueldo.|Enter your salary.|Informe seu salário.
 Nuevo reto|New challenge|Novo desafio
 Tipo de reto|Challenge type|Tipo de desafio
 52 semanas|52 weeks|52 semanas
